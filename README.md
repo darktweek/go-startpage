@@ -160,3 +160,8 @@ No build tools. No npm. No framework.
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE) — free for personal and non-commercial use.
+
+---
+
+## AI Disclosure
+The front-end (HTML/CSS) was built with AI assistance.
