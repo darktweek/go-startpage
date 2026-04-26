@@ -1,0 +1,13 @@
+[
+  { "title": "GitHub",        "url": "https://github.com",              "tags": ["Dev"] },
+  { "title": "MDN Web Docs",  "url": "https://developer.mozilla.org",   "tags": ["Dev"] },
+  { "title": "Stack Overflow","url": "https://stackoverflow.com",       "tags": ["Dev"] },
+
+  { "title": "Your NAS",      "url": "http://192.168.1.x",              "tags": ["Homelab"] },
+  { "title": "Your Router",   "url": "http://192.168.1.1",              "tags": ["Homelab"] },
+
+  { "title": "Hacker News",   "url": "https://news.ycombinator.com",    "tags": ["News"] },
+  { "title": "Lobsters",      "url": "https://lobste.rs",               "tags": ["News"] },
+
+  { "title": "Example NSFW",  "url": "https://example.com",             "tags": ["nsfw"], "nsfw": true }
+]

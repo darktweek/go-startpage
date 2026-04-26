@@ -1,0 +1,35 @@
+services:
+  go-startpage:
+    image: nginx:alpine
+    container_name: go-startpage
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETUID
+      - SETGID
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.go-startpage.rule=Host(`your.domain.com`)"        # ← your domain
+      - "traefik.http.routers.go-startpage.entrypoints=websecure"
+      - "traefik.http.routers.go-startpage.tls=true"
+      - "traefik.http.routers.go-startpage.tls.certresolver=your-certresolver" # ← your Traefik certresolver
+      - "traefik.http.services.go-startpage.loadbalancer.server.port=80"
+      # - "traefik.http.routers.go-startpage.middlewares=your-auth@file"       # ← optional: auth middleware (Authentik, Authelia…)
+    networks:
+      - internal
+
+networks:
+  internal:
+    external: true

@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy"
+  content="
+    default-src 'self';
+    script-src  'self' 'unsafe-inline';
+    style-src   'self' 'unsafe-inline' https://fonts.googleapis.com;
+    font-src    https://fonts.gstatic.com;
+    connect-src 'self' https://ac.duckduckgo.com;
+    img-src     'self' data: blob:;
+    media-src   'self';
+    frame-src   'none';
+    object-src  'none';
+    base-uri    'self';
+  ">
+<title>go · startpage</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garant:ital,wght@0,200;0,300;1,200&family=Jost:wght@200;300&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --text:         rgba(255,255,255,0.90);
+  --text-sub:     rgba(255,255,255,0.42);
+  --text-label:   rgba(255,255,255,0.22);
+  --search-line:  rgba(255,255,255,0.20);
+  --search-focus: rgba(255,255,255,0.55);
+  --drop-border:  rgba(255,255,255,0.10);
+  --bang-accent:  rgba(190,238,190,0.85);
+  --bm-accent:    rgba(190,220,255,0.85);
+  /* Liquid glass — inspiré Vibrancy Apple dark */
+  --glass-bg:         rgba(28,28,32,0.72);
+  --glass-border:     rgba(255,255,255,0.12);
+  --glass-shine:      rgba(255,255,255,0.16);
+  --glass-shadow:     rgba(0,0,0,0.45);
+  --glass-drop-bg:    rgba(22,22,26,0.94);
+  --glass-drop-hover: rgba(255,255,255,0.07);
+}
+body.night {
+  --bang-accent: rgba(160,205,255,0.85);
+  --bm-accent:   rgba(160,230,200,0.85);
+  --glass-drop-bg: rgba(5,10,22,0.60);
+}
+body.light-bg {
+  --text:         rgba(15,15,15,0.88);
+  --text-sub:     rgba(15,15,15,0.50);
+  --text-label:   rgba(15,15,15,0.28);
+  --search-line:  rgba(0,0,0,0.15);
+  --search-focus: rgba(0,0,0,0.40);
+  --drop-border:  rgba(0,0,0,0.08);
+  --bang-accent:  rgba(20,90,20,0.90);
+  --bm-accent:    rgba(20,60,140,0.90);
+  /* Liquid glass — inspiré Vibrancy Apple light */
+  --glass-bg:         rgba(255,255,255,0.72);
+  --glass-border:     rgba(0,0,0,0.08);
+  --glass-shine:      rgba(255,255,255,0.90);
+  --glass-shadow:     rgba(0,0,0,0.14);
+  --glass-drop-bg:    rgba(248,248,248,0.95);
+  --glass-drop-hover: rgba(0,0,0,0.05);
+}
+
+html, body { height: 100%; width: 100%; overflow: hidden; }
+
+body {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 28vh;
+  background: #0b150b;
+  transition: background 4s ease;
+}
+body.night { background: #07101b; }
+
+#bg-video {
+  position: fixed; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  z-index: 0; opacity: 0;
+  transition: opacity 2.5s ease;
+}
+#bg-video.loaded { opacity: 1; }
+
+.atmosphere {
+  position: fixed; inset: 0;
+  z-index: 1; pointer-events: none;
+}
+.atmosphere::before {
+  content: ''; position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 80% 60% at 20% 22%, rgba(8,28,8,.72) 0%, transparent 68%),
+    radial-gradient(ellipse 70% 55% at 78% 72%, rgba(6,22,9,.62) 0%, transparent 68%),
+    radial-gradient(ellipse 110% 50% at 50% 105%, rgba(4,14,6,.78) 0%, transparent 55%);
+  animation: breathe 10s ease-in-out infinite;
+}
+body.night .atmosphere::before {
+  background:
+    radial-gradient(ellipse 80% 60% at 20% 22%, rgba(4,10,32,.75) 0%, transparent 68%),
+    radial-gradient(ellipse 70% 55% at 78% 72%, rgba(4,8,28,.65) 0%, transparent 68%),
+    radial-gradient(ellipse 110% 50% at 50% 105%, rgba(2,5,18,.80) 0%, transparent 55%);
+}
+.atmosphere.zen::before { background: var(--zen-grad); }
+@keyframes breathe { 0%,100%{opacity:1} 50%{opacity:.82} }
+
+.grain {
+  position: fixed; inset: 0; z-index: 2;
+  pointer-events: none; opacity: .026;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 200px;
+}
+
+canvas { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
+
+/* ── Spotlight overlay ───────────────────────────────────── */
+.spotlight-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0);
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  z-index: 9;
+  pointer-events: none;
+  transition: background .4s ease, backdrop-filter .4s ease, -webkit-backdrop-filter .4s ease;
+}
+body.searching .spotlight-overlay {
+  background: rgba(0,0,0,0.50);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  pointer-events: auto;
+}
+
+.mist {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  height: 42%; z-index: 4; pointer-events: none;
+  background: linear-gradient(to top, rgba(4,16,4,.32) 0%, transparent 100%);
+  transition: background 4s ease;
+}
+body.night .mist {
+  background: linear-gradient(to top, rgba(2,6,20,.38) 0%, transparent 100%);
+}
+
+/* ── Stage ───────────────────────────────────────────────── */
+.stage {
+  position: relative; z-index: 10;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  animation: appear 1.8s cubic-bezier(.16,1,.3,1) forwards;
+  opacity: 0; gap: 0;
+  pointer-events: auto;
+}
+body.searching .stage {
+  pointer-events: none;
+}
+@keyframes appear { from{opacity:0;margin-top:14px} to{opacity:1;margin-top:0} }
+
+/* ── Clock glass ─────────────────────────────────────────── */
+/* Transition quand mode Spotlight actif */
+.clock-glass {
+  transition: opacity .3s ease, transform .3s ease, background .8s, border-color .8s, box-shadow .8s;
+}
+body.searching .clock-glass {
+  opacity: 0;
+  transform: scale(0.95);
+  pointer-events: none;
+  visibility: hidden;
+}
+.clock-glass {
+  display: flex; flex-direction: column; align-items: center;
+  padding: 28px 48px 22px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(40px) saturate(1.4);
+  -webkit-backdrop-filter: blur(40px) saturate(1.4);
+  border-radius: 26px;
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-shine), 0 4px 20px var(--glass-shadow);
+  position: relative;
+  transition: background .8s, border-color .8s, box-shadow .8s;
+}
+.clock-glass::before {
+  content: ''; position: absolute; inset: 0; border-radius: 26px;
+  background: linear-gradient(145deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.03) 40%, rgba(255,255,255,.00) 60%, rgba(255,255,255,.04) 100%);
+  pointer-events: none;
+}
+
+.time {
+  font-family: 'Cormorant Garant', serif;
+  font-weight: 200; font-style: italic;
+  font-size: clamp(72px, 13vw, 152px);
+  color: var(--text);
+  letter-spacing: -.03em; line-height: .88;
+  text-shadow: 0 0 60px rgba(0,0,0,.55), 0 2px 12px rgba(0,0,0,.45), 0 0 120px rgba(160,220,160,.12);
+  transition: color .8s ease, text-shadow .8s ease;
+}
+body.night .time {
+  text-shadow: 0 0 60px rgba(0,0,0,.60), 0 2px 12px rgba(0,0,0,.50), 0 0 120px rgba(120,170,240,.12);
+}
+body.light-bg .time {
+  text-shadow: 0 0 30px rgba(0,0,0,.08), 0 1px 6px rgba(0,0,0,.15);
+}
+
+.date {
+  font-family: 'Jost', sans-serif; font-weight: 200;
+  font-size: clamp(9px, .95vw, 11.5px);
+  color: var(--text-sub); letter-spacing: .28em; text-transform: uppercase;
+  margin-top: 12px; transition: color .8s ease;
+}
+.page-title {
+  font-family: 'Jost', sans-serif; font-weight: 200;
+  font-size: clamp(8px, .78vw, 10px);
+  color: var(--text-label); letter-spacing: .40em; text-transform: uppercase;
+  margin-top: 6px; transition: color .8s ease;
+}
+
+/* ══════════════════════════════════════════════════
+   LIQUID GLASS — search block
+   ══════════════════════════════════════════════════ */
+.search-block {
+  /* Position fixe indépendante — centrée horizontalement, sous l'heure */
+  position: fixed;
+  bottom: 28vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: clamp(280px, 36vw, 480px);
+  animation: searchIn 2s .5s cubic-bezier(.16,1,.3,1) forwards;
+  opacity: 0;
+  background: var(--glass-bg);
+  backdrop-filter: blur(40px) saturate(1.4);
+  -webkit-backdrop-filter: blur(40px) saturate(1.4);
+  border-radius: 18px;
+  padding: 18px 22px 16px;
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-shine), 0 4px 20px var(--glass-shadow);
+  transition:
+    box-shadow .4s ease,
+    background .8s ease, border-color .8s ease;
+  z-index: 11;
+}
+/* Mode Spotlight : search box au centre exact */
+body.searching .search-block {
+  position: fixed;
+  inset: 0;
+  left: 0;
+  bottom: 0;
+  margin: auto;
+  width: clamp(320px, 48vw, 640px);
+  height: fit-content;
+  transform: none;
+  animation: spotlightIn .4s cubic-bezier(.16,1,.3,1) forwards;
+  box-shadow:
+    inset 0 1px 0 var(--glass-shine),
+    0 24px 64px rgba(0,0,0,0.55),
+    0 2px 8px rgba(0,0,0,0.3);
+}
+@keyframes spotlightIn {
+  from { opacity:.6; transform: translateY(24px) scale(.98); }
+  to   { opacity:1;  transform: translateY(0)    scale(1); }
+}
+@keyframes searchIn { from{opacity:0;margin-top:8px} to{opacity:1;margin-top:0} }
+
+.search-block::before {
+  content: ''; position: absolute; inset: 0; border-radius: 18px;
+  background: linear-gradient(145deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.04) 40%, rgba(255,255,255,.0) 60%, rgba(255,255,255,.06) 100%);
+  pointer-events: none;
+}
+
+.search-row {
+  display: flex; align-items: center; gap: 11px;
+  border-bottom: 1px solid var(--search-line);
+  padding-bottom: 11px;
+  transition: border-color .35s ease;
+}
+.search-row:focus-within { border-color: var(--search-focus); }
+.search-row:focus-within .s-icon { opacity: .60; }
+
+.s-icon { width:13px;height:13px;flex-shrink:0;opacity:.30;color:var(--text);transition:opacity .35s,color .8s; }
+
+.search-input {
+  background: none; border: none; outline: none;
+  font-family: 'Jost', sans-serif; font-weight: 200;
+  font-size: 16px; /* 16px min — évite le zoom automatique iOS */
+  color: var(--text); letter-spacing: .09em; width: 100%;
+  caret-color: rgba(200,255,200,.6);
+  transition: color .8s ease;
+}
+@media (min-width: 768px) {
+  .search-input { font-size: 13px; }
+}
+body.night  .search-input { caret-color: rgba(170,210,255,.6); }
+body.light-bg .search-input { caret-color: rgba(30,100,30,.7); }
+.search-input::placeholder { color: var(--text-sub); }
+
+/* ── Dropdown suggestions ────────────────────────────────── */
+.suggestions {
+  position: absolute; top: calc(100% + 8px); left: 0; right: 0;
+  background: var(--glass-drop-bg);
+  backdrop-filter: blur(40px) saturate(1.4);
+  -webkit-backdrop-filter: blur(40px) saturate(1.4);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px; overflow: hidden; display: none;
+  box-shadow: 0 8px 28px var(--glass-shadow);
+  transition: background .8s ease, border-color .8s ease;
+  /* max-height calculé dynamiquement via JS */
+  overflow-y: auto;
+}
+.suggestions.visible { display: block; }
+
+.sug-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 14px;
+  font-family: 'Jost', sans-serif; font-weight: 200;
+  font-size: 12.5px; color: var(--text); letter-spacing: .06em;
+  cursor: pointer; transition: background .12s, color .8s;
+  border-bottom: 1px solid var(--drop-border);
+}
+.sug-item:last-child { border-bottom: none; }
+.sug-item:hover, .sug-item.active { background: var(--glass-drop-hover); }
+
+.sug-icon { width:11px;height:11px;flex-shrink:0;opacity:.32;color:var(--text); }
+.sug-bang { font-size:11px;color:var(--bang-accent);margin-left:auto;letter-spacing:.04em;flex-shrink:0; }
+
+/* Bookmark styles */
+.sug-bm-url {
+  font-size:10px;color:var(--text-sub);margin-left:auto;
+  letter-spacing:.02em;flex-shrink:0;max-width:40%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.sug-tags { display:flex;gap:4px;flex-shrink:0; }
+.sug-tag {
+  font-size:9px;font-family:'Jost',sans-serif;font-weight:200;
+  letter-spacing:.08em;text-transform:uppercase;
+  color:var(--bm-accent);opacity:.75;
+  border:1px solid var(--bm-accent);
+  border-radius:4px;padding:1px 5px;
+}
+
+/* ══════════════════════════════════════════════════
+   RESPONSIVE — tablette & mobile
+   ══════════════════════════════════════════════════ */
+
+/* Tablette portrait (iPad ~768×1024) */
+@media (max-height: 900px) and (min-width: 600px) {
+  body { padding-top: 18vh; }
+  .search-block { bottom: 18vh; }
+  .time { font-size: clamp(56px, 10vw, 120px); }
+  .clock-glass { padding: 20px 36px 16px; }
+}
+
+/* Tablette paysage ou petit écran */
+@media (max-height: 700px) {
+  body { padding-top: 12vh; }
+  .search-block { bottom: 10vh; }
+  .time { font-size: clamp(48px, 9vw, 100px); }
+  .clock-glass { padding: 16px 28px 12px; }
+}
+
+/* Mobile portrait */
+@media (max-width: 599px) {
+  body { padding-top: 20vh; }
+  .search-block {
+    bottom: 12vh;
+    width: calc(100vw - 32px);
+    left: 16px;
+    transform: none;
+  }
+  body.searching .search-block {
+    width: calc(100vw - 32px);
+    left: 16px;
+    right: 16px;
+    margin: auto;
+  }
+  .clock-glass { padding: 20px 24px 16px; }
+  .time { font-size: clamp(52px, 14vw, 80px); }
+  .sug-tags { display: none; } /* tags masqués sur mobile — manque de place */
+}
+</style>
+</head>
+<body>
+
+<video id="bg-video" autoplay muted loop playsinline></video>
+<div class="atmosphere"></div>
+<div class="grain"></div>
+<canvas id="rain"></canvas>
+<div class="mist"></div>
+<div class="spotlight-overlay" id="spotlight-overlay"></div>
+
+<div class="stage">
+  <div class="clock-glass">
+    <div class="time" id="clock"></div>
+    <div class="date" id="date-display"></div>
+    <div class="page-title" id="page-title"></div>
+  </div>
+</div>
+
+<div class="search-block">
+  <div class="search-row">
+    <svg class="s-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+      <circle cx="11" cy="11" r="7.5"/><line x1="17" y1="17" x2="22" y2="22"/>
+    </svg>
+    <input id="search-input" type="text" class="search-input"
+      placeholder="search  ·  !g  !yt  !gh  !bm bookmarks"
+      autocomplete="off" spellcheck="false">
+  </div>
+  <div class="suggestions" id="suggestions"></div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════
+//  CONFIG
+// ══════════════════════════════════════════════════════════
+const PAGE_TITLE = 'go · startpage'; // ← change this to your own title
+
+// ── Titre ──────────────────────────────────────────────────
+document.title = PAGE_TITLE;
+if (PAGE_TITLE) document.getElementById('page-title').textContent = PAGE_TITLE;
+
+// ── Gradients zen ──────────────────────────────────────────
+const ZEN_GRADIENTS = [
+  { bg:'#0b150b', grad:'radial-gradient(ellipse 80% 60% at 20% 22%, rgba(8,28,8,.72) 0%, transparent 68%), radial-gradient(ellipse 70% 55% at 78% 72%, rgba(6,22,9,.62) 0%, transparent 68%), radial-gradient(ellipse 110% 50% at 50% 105%, rgba(4,14,6,.78) 0%, transparent 55%)' },
+  { bg:'#07101b', grad:'radial-gradient(ellipse 80% 60% at 20% 22%, rgba(4,16,40,.75) 0%, transparent 68%), radial-gradient(ellipse 70% 55% at 78% 72%, rgba(4,12,32,.65) 0%, transparent 68%), radial-gradient(ellipse 110% 50% at 50% 105%, rgba(2,6,18,.80) 0%, transparent 55%)' },
+  { bg:'#130f08', grad:'radial-gradient(ellipse 80% 60% at 20% 22%, rgba(40,18,6,.72) 0%, transparent 68%), radial-gradient(ellipse 70% 55% at 78% 72%, rgba(30,12,4,.62) 0%, transparent 68%), radial-gradient(ellipse 110% 50% at 50% 105%, rgba(20,8,2,.78) 0%, transparent 55%)' },
+  { bg:'#0d0b15', grad:'radial-gradient(ellipse 80% 60% at 20% 22%, rgba(22,12,45,.72) 0%, transparent 68%), radial-gradient(ellipse 70% 55% at 78% 72%, rgba(18,8,38,.62) 0%, transparent 68%), radial-gradient(ellipse 110% 50% at 50% 105%, rgba(10,4,22,.78) 0%, transparent 55%)' },
+  { bg:'#0a1210', grad:'radial-gradient(ellipse 80% 60% at 20% 22%, rgba(4,28,22,.72) 0%, transparent 68%), radial-gradient(ellipse 70% 55% at 78% 72%, rgba(4,22,18,.62) 0%, transparent 68%), radial-gradient(ellipse 110% 50% at 50% 105%, rgba(2,14,10,.78) 0%, transparent 55%)' },
+  { bg:'#110a08', grad:'radial-gradient(ellipse 80% 60% at 20% 22%, rgba(40,10,4,.72) 0%, transparent 68%), radial-gradient(ellipse 70% 55% at 78% 72%, rgba(28,6,2,.62) 0%, transparent 68%), radial-gradient(ellipse 110% 50% at 50% 105%, rgba(18,4,2,.78) 0%, transparent 55%)' },
+  { bg:'#080e14', grad:'radial-gradient(ellipse 80% 60% at 20% 22%, rgba(8,22,40,.72) 0%, transparent 68%), radial-gradient(ellipse 70% 55% at 78% 72%, rgba(6,18,32,.62) 0%, transparent 68%), radial-gradient(ellipse 110% 50% at 50% 105%, rgba(4,10,22,.78) 0%, transparent 55%)' },
+  { bg:'#100e08', grad:'radial-gradient(ellipse 80% 60% at 20% 22%, rgba(28,24,4,.72) 0%, transparent 68%), radial-gradient(ellipse 70% 55% at 78% 72%, rgba(22,18,4,.62) 0%, transparent 68%), radial-gradient(ellipse 110% 50% at 50% 105%, rgba(14,12,2,.78) 0%, transparent 55%)' },
+];
+
+// ── Bangs ──────────────────────────────────────────────────
+const BANGS = [
+  { bang:'!g',    label:'Google',         url:'https://www.google.com/search?q=' },
+  { bang:'!yt',   label:'YouTube',        url:'https://www.youtube.com/results?search_query=' },
+  { bang:'!gh',   label:'GitHub',         url:'https://github.com/search?q=' },
+  { bang:'!az',   label:'Amazon',         url:'https://www.amazon.com/s?k=' },
+  { bang:'!wiki', label:'Wikipedia',      url:'https://en.wikipedia.org/w/index.php?search=' },
+  { bang:'!maps', label:'Google Maps',    url:'https://www.google.com/maps/search/' },
+  { bang:'!img',  label:'Images',         url:'https://www.google.com/search?tbm=isch&q=' },
+  { bang:'!tw',   label:'X / Twitter',    url:'https://twitter.com/search?q=' },
+  { bang:'!r',    label:'Reddit',         url:'https://www.reddit.com/search/?q=' },
+  { bang:'!so',   label:'Stack Overflow', url:'https://stackoverflow.com/search?q=' },
+  { bang:'!mdn',  label:'MDN',            url:'https://developer.mozilla.org/search?q=' },
+  { bang:'!npm',  label:'npm',            url:'https://www.npmjs.com/search?q=' },
+  { bang:'!hub',  label:'Docker Hub',     url:'https://hub.docker.com/search?q=' },
+  { bang:'!ddg',  label:'DuckDuckGo',     url:'https://duckduckgo.com/?q=' },
+];
+
+// ── Bookmarks ──────────────────────────────────────────────
+// Éditer bookmarks.json dans le repo pour ajouter/modifier
+// Format : [{ "title": "...", "url": "...", "tags": ["..."] }]
+let BOOKMARKS = [];
+(async function loadBookmarks() {
+  try {
+    const r = await fetch('bookmarks.json');
+    if (r.ok) BOOKMARKS = await r.json();
+  } catch {}
+})();
+
+// nsfwMode: 'normal' = sans nsfw (défaut) | 'only' = nsfw uniquement
+function searchBookmarks(query, nsfwMode = 'normal') {
+  const q = query.trim().toLowerCase();
+  return BOOKMARKS.filter(b => {
+    if (nsfwMode === 'only')   return !!b.nsfw;
+    if (nsfwMode === 'normal') return !b.nsfw;
+    return true;
+  }).filter(b => {
+    if (!q) return true;
+    const hay = [b.title, b.url, ...(b.tags||[])].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+}
+
+// ── Background ─────────────────────────────────────────────
+// Convention : image01–image99 (.webp/.jpg/.jpeg/.png/.avif)
+//              video01–video99 (.mp4/.webm)
+(async function initBackground() {
+  const IS_VIDEO = /\.(mp4|webm)$/i;
+  const IS_IMAGE = /\.(jpe?g|png|webp|avif)$/i;
+  const IMG_EXTS = ['webp','jpg','jpeg','png','avif'];
+  const VID_EXTS = ['mp4','webm'];
+  const MAX = 99;
+  const pad2 = n => String(n).padStart(2,'0');
+
+  const conn       = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  const isCellular = conn?.type === 'cellular';
+
+  async function probe(name, exts) {
+    for (const ext of exts) {
+      try {
+        const r = await fetch(`${name}.${ext}`, {method:'HEAD'});
+        if (r.ok) return `${name}.${ext}`;
+      } catch {}
+    }
+    return null;
+  }
+
+  const nums = Array.from({length:MAX}, (_,i) => pad2(i+1));
+  const [imgs, vids] = await Promise.all([
+    Promise.all(nums.map(n => probe(`image${n}`, IMG_EXTS))),
+    isCellular
+      ? Promise.resolve(new Array(MAX).fill(null))
+      : Promise.all(nums.map(n => probe(`video${n}`, VID_EXTS))),
+  ]);
+
+  const pool = [...imgs, ...vids].filter(Boolean);
+
+  if (!pool.length) {
+    const theme = ZEN_GRADIENTS[Math.floor(Math.random() * ZEN_GRADIENTS.length)];
+    document.body.style.background = theme.bg;
+    const atmo = document.querySelector('.atmosphere');
+    atmo.style.setProperty('--zen-grad', theme.grad);
+    atmo.classList.add('zen');
+    return;
+  }
+
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+
+  if (IS_VIDEO.test(pick)) {
+    const vid = document.getElementById('bg-video');
+    vid.src = pick;
+    vid.addEventListener('canplay', () => {
+      vid.classList.add('loaded');
+      setTimeout(() => sampleLuminance(vid), 300);
+    }, {once:true});
+  } else if (IS_IMAGE.test(pick)) {
+    const img = document.createElement('img');
+    img.crossOrigin = 'anonymous'; img.src = pick;
+    img.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;opacity:0;transition:opacity 2.5s ease;';
+    document.getElementById('bg-video').replaceWith(img);
+    img.addEventListener('load', () => { img.style.opacity='1'; sampleLuminance(img); }, {once:true});
+  }
+})();
+
+// ── Luminance → thème adaptatif ───────────────────────────
+function applyTextTheme(isLightBg) {
+  document.body.classList.toggle('light-bg', isLightBg);
+}
+function sampleLuminance(el) {
+  try {
+    const SIZE = 200;
+    const cvs = document.createElement('canvas');
+    cvs.width = SIZE; cvs.height = SIZE;
+    const c = cvs.getContext('2d');
+    const sw = el.videoWidth||el.naturalWidth||el.offsetWidth;
+    const sh = el.videoHeight||el.naturalHeight||el.offsetHeight;
+    c.drawImage(el, (sw-SIZE)/2, (sh-SIZE)/2, SIZE, SIZE, 0, 0, SIZE, SIZE);
+    const d = c.getImageData(0,0,SIZE,SIZE).data;
+    let total=0, count=0;
+    for (let i=0; i<d.length; i+=16) {
+      total += 0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; count++;
+    }
+    applyTextTheme(total/count > 145);
+  } catch {}
+}
+
+// ── Horloge & date ─────────────────────────────────────────
+const clockEl = document.getElementById('clock');
+const dateEl  = document.getElementById('date-display');
+const DAYS   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const pad = n => String(n).padStart(2,'0');
+
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay()||7));
+  const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return Math.ceil(((t-y)/86400000+1)/7);
+}
+function updateClock() {
+  const now = new Date();
+  const h = now.getHours(), m = now.getMinutes();
+  clockEl.textContent = `${h%12||12}:${pad(m)} ${h>=12?'PM':'AM'}`;
+  dateEl.textContent  = `${DAYS[now.getDay()]} · ${MONTHS[now.getMonth()]} ${now.getDate()} · W${isoWeek(now)}`;
+}
+updateClock(); setInterval(updateClock, 1000);
+
+// ── Thème jour/nuit ────────────────────────────────────────
+function applyTheme() {
+  const h = new Date().getHours();
+  document.body.classList.toggle('night', h<5||h>=21);
+}
+applyTheme(); setInterval(applyTheme, 60000);
+
+// ── Particules flottantes ──────────────────────────────────
+const canvas = document.getElementById('rain');
+const ctx    = canvas.getContext('2d');
+let W, H;
+const COUNT = 65;
+
+function mkParticle() {
+  return {
+    x: Math.random()*W, y: Math.random()*H,
+    radius:  Math.random()*1.4+0.2,
+    opacity: Math.random()*0.18+0.03,
+    opMax:   Math.random()*0.22+0.05,
+    phase:   Math.random()*Math.PI*2,
+    pSpeed:  Math.random()*0.006+0.002,
+    vx:      (Math.random()-0.5)*0.20,
+    vy:      -(Math.random()*0.15+0.03),
+    wobble:  Math.random()*0.012+0.004,
+    wPhase:  Math.random()*Math.PI*2,
+  };
+}
+function resize() { W=canvas.width=innerWidth; H=canvas.height=innerHeight; }
+resize(); addEventListener('resize', resize);
+const particles = Array.from({length:COUNT}, mkParticle);
+
+(function drawParticles() {
+  ctx.clearRect(0,0,W,H);
+  const h = new Date().getHours();
+  const isNight = h<5||h>=21;
+  const [r,g,b] = isNight ? [210,225,255] : [255,255,248];
+  for (const p of particles) {
+    p.phase  += p.pSpeed;
+    const pulse = (Math.sin(p.phase)+1)/2;
+    const alpha = p.opacity + pulse*(p.opMax-p.opacity);
+    p.wPhase += p.wobble;
+    p.x += p.vx + Math.sin(p.wPhase)*0.4;
+    p.y += p.vy;
+    if (p.y<-10) { p.y=H+5; p.x=Math.random()*W; }
+    if (p.x<-10)  p.x=W+5;
+    if (p.x>W+10) p.x=-5;
+    const grd = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.radius*3.5);
+    grd.addColorStop(0,   `rgba(${r},${g},${b},${alpha})`);
+    grd.addColorStop(0.4, `rgba(${r},${g},${b},${alpha*0.4})`);
+    grd.addColorStop(1,   `rgba(${r},${g},${b},0)`);
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,p.radius*3.5,0,Math.PI*2);
+    ctx.fillStyle=grd; ctx.fill();
+  }
+  requestAnimationFrame(drawParticles);
+})();
+
+// ══════════════════════════════════════════════════════════
+//  SEARCH — autocomplete + bangs + !bm bookmarks
+// ══════════════════════════════════════════════════════════
+const input   = document.getElementById('search-input');
+const sugBox  = document.getElementById('suggestions');
+let activeIdx = -1, debounceId = null;
+
+const ICO_SEARCH = `<svg class="sug-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><line x1="17" y1="17" x2="22" y2="22"/></svg>`;
+const ICO_BANG   = `<svg class="sug-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="15"/><circle cx="12" cy="20" r="1" fill="currentColor" stroke="none"/></svg>`;
+const ICO_BM     = `<svg class="sug-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`;
+
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+function bmToItem(b) {
+  const host = (() => { try { return new URL(b.url).hostname.replace('www.',''); } catch { return b.url; } })();
+  return { label:b.title, value:b.url, url:b.url, host, tags:b.tags, isBm:true };
+}
+
+function setMaxHeight() {
+  const rect = sugBox.getBoundingClientRect();
+  const available = window.innerHeight - rect.top - 16;
+  sugBox.style.maxHeight = Math.max(120, available) + 'px';
+}
+
+function renderSuggestions(items) {
+  if (!items.length) { hideSuggestions(); return; }
+  activeIdx = -1;
+  sugBox.innerHTML = items.map((it,i) => {
+    let right = '';
+    if (it.isBang) {
+      right = `<span class="sug-bang">${esc(it.bang)}</span>`;
+    } else if (it.isBm) {
+      const tags = it.tags?.length
+        ? `<div class="sug-tags">${it.tags.map(t=>`<span class="sug-tag">${esc(t)}</span>`).join('')}</div>`
+        : '';
+      right = `<span class="sug-bm-url">${esc(it.host)}</span>${tags}`;
+    }
+    return `
+    <div class="sug-item" data-idx="${i}" data-value="${esc(it.value)}" data-url="${esc(it.url||'')}" data-isbm="${it.isBm||false}">
+      ${it.isBang ? ICO_BANG : it.isBm ? ICO_BM : ICO_SEARCH}
+      <span>${esc(it.label)}</span>
+      ${right}
+    </div>`;
+  }).join('');
+  sugBox.classList.add('visible');
+  setMaxHeight();
+  sugBox.querySelectorAll('.sug-item').forEach(el =>
+    el.addEventListener('mousedown', e => { e.preventDefault(); pickItem(el); })
+  );
+}
+
+function hideSuggestions() {
+  sugBox.classList.remove('visible'); sugBox.innerHTML=''; activeIdx=-1;
+  // NE PAS retirer searching ici — géré séparément
+}
+
+function exitSearchMode() {
+  document.body.classList.remove('searching');
+  hideSuggestions();
+}
+
+function pickItem(el) {
+  const url    = el.dataset.url;
+  const val    = el.dataset.value;
+  const isBm   = el.dataset.isbm === 'true';
+
+  if (isBm && url) {
+    // Bookmark → navigation directe
+    location.href = url;
+  } else if (url && !isBm) {
+    // Bang avec URL de recherche
+    const stripped = val.replace(/^![^\s]+\s*/i,'').trim();
+    location.href = url + encodeURIComponent(stripped);
+  } else {
+    go(val);
+  }
+  hideSuggestions();
+}
+
+function go(q) {
+  q = (q ?? input.value).trim();
+  if (!q) return;
+  const bm = q.match(/^(![^\s]+)(?:\s+(.*))?$/i);
+  if (bm) {
+    const bangKey = bm[1].toLowerCase();
+    const rest    = (bm[2]||'').trim();
+    if (bangKey === '!bm') {
+      // !bm sans terme → affiche tout dans le dropdown
+      const results = searchBookmarks(rest);
+      renderSuggestions(results.slice(0,8).map(bmToItem));
+      return;
+    }
+    const found = BANGS.find(b => b.bang === bangKey);
+    if (found) { location.href = found.url + encodeURIComponent(rest); return; }
+  }
+  location.href = `https://duckduckgo.com/?q=${encodeURIComponent(q)}`;
+}
+
+async function ddgAC(q) {
+  try {
+    const r = await fetch(`https://ac.duckduckgo.com/ac/?q=${encodeURIComponent(q)}&type=list`);
+    const d = await r.json();
+    return (d[1]||[]).slice(0,6).map(s=>({label:s, value:s}));
+  } catch { return []; }
+}
+
+input.addEventListener('input', () => {
+  const q = input.value;
+  clearTimeout(debounceId);
+  if (!q.trim()) { exitSearchMode(); return; }
+  // Spotlight actif dès qu'il y a du texte, quelle que soit la suite
+  document.body.classList.add('searching');
+
+  // !bm [terme] → filtre bookmarks | !bm !nsfw [terme] → inclut NSFW
+  const bmMatch = q.match(/^!bm(?:\s+(!nsfw))?(?:\s+(.*))?/i);
+  if (bmMatch) {
+    const nsfwMode = bmMatch[1] ? 'only' : 'normal';
+    const term = (bmMatch[2] || '').trim();
+    const results = searchBookmarks(term, nsfwMode);
+    renderSuggestions(results.slice(0,8).map(bmToItem));
+    return;
+  }
+
+  // Bang prefix → liste des bangs (+ !bm en tête)
+  if (q.startsWith('!')) {
+    const t = q.toLowerCase();
+    const bmEntry = { bang:'!bm', label:'Bookmarks', value:'!bm', url:'', isBang:true };
+    const filtered = [bmEntry, ...BANGS]
+      .filter(b => b.bang.startsWith(t) || t==='!')
+      .slice(0,8)
+      .map(b => ({label:b.label, value:b.bang, bang:b.bang, url:b.url||'', isBang:true}));
+    renderSuggestions(filtered);
+    return;
+  }
+
+  // Inline bang suffix : "query !g"
+  const sm = q.match(/\s(![\w]*)$/i);
+  if (sm) {
+    const base = q.replace(/\s+![\w]*$/i,'').trim();
+    renderSuggestions(
+      BANGS.filter(b => b.bang.startsWith(sm[1].toLowerCase())).slice(0,6)
+           .map(b => ({label:`${base}  →  ${b.label}`, value:`${b.bang} ${base}`, bang:b.bang, url:b.url, isBang:true}))
+    ); return;
+  }
+
+  // Mode naturel : bookmarks matchants en priorité + DDG en dessous
+  const bmResults = searchBookmarks(q).slice(0, 3).map(bmToItem);
+
+  // Affiche les bookmarks immédiatement sans attendre DDG
+  if (bmResults.length) renderSuggestions(bmResults);
+
+  // Puis complète avec DDG après debounce
+  debounceId = setTimeout(async () => {
+    if (input.value !== q) return;
+    const ddgResults = await ddgAC(q);
+    // Retire les suggestions DDG qui doublonnent un bookmark
+    const ddgFiltered = ddgResults.slice(0, 6 - bmResults.length);
+    if (input.value === q) renderSuggestions([...bmResults, ...ddgFiltered]);
+  }, 200);
+});
+
+input.addEventListener('keydown', e => {
+  const items = [...sugBox.querySelectorAll('.sug-item')];
+  if (e.key==='ArrowDown') {
+    e.preventDefault();
+    activeIdx = (activeIdx+1)%items.length;
+    items.forEach((el,i)=>el.classList.toggle('active',i===activeIdx));
+    if (items[activeIdx]) input.value = items[activeIdx].dataset.value;
+  } else if (e.key==='ArrowUp') {
+    e.preventDefault();
+    activeIdx=(activeIdx-1+items.length)%items.length;
+    items.forEach((el,i)=>el.classList.toggle('active',i===activeIdx));
+    if (items[activeIdx]) input.value = items[activeIdx].dataset.value;
+  } else if (e.key==='Escape') {
+    exitSearchMode();
+    input.value = '';
+  } else if (e.key==='Enter') {
+    e.preventDefault();
+    const a = sugBox.querySelector('.sug-item.active');
+    if (a) pickItem(a); else { go(); hideSuggestions(); }
+  }
+});
+
+document.getElementById('spotlight-overlay').addEventListener('mousedown', () => {
+  exitSearchMode();
+  input.value = '';
+  input.blur();
+});
+
+document.addEventListener('mousedown', e => {
+  if (!e.target.closest('.search-block') && !e.target.closest('#spotlight-overlay')) hideSuggestions();
+});
+document.addEventListener('keydown', e => {
+  if (document.activeElement!==input && e.key.length===1 && !e.metaKey && !e.ctrlKey)
+    input.focus();
+});
+input.focus();
+</script>
+</body>
+</html>
