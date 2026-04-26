@@ -28,8 +28,8 @@ services:
       - "traefik.http.services.go-startpage.loadbalancer.server.port=80"
       # - "traefik.http.routers.go-startpage.middlewares=your-auth@file"       # ← optional: auth middleware (Authentik, Authelia…)
     networks:
-      - internal
+      - traefik
 
 networks:
-  internal:
+  traefik:
     external: true
